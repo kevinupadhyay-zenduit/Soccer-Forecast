@@ -1,0 +1,18 @@
+# Match data (CC BY 4.0, never committed except data/shared/)
+/117092*
+data/soccertrack/
+jobs/
+*.npz
+*.mp4
+*.xml
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Web (later)
+node_modules/
+web/public/*.mp4
+web/public/*.json
