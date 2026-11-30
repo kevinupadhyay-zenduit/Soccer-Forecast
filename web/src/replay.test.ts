@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clock, eventMs, forHalf, latestIndex, latestPerTeam, type ShotEntry, type Team } from "./replay.ts";
+import { clock, eventMs, forHalf, goalsFromCsv, latestIndex, latestPerTeam, scoreAt, type ShotEntry, type Team } from "./replay.ts";
 
 function entry(event_id: number, half: number, time_ms: number, team: Team): ShotEntry {
   return { event_id, half, time_ms, team, in_sample: half === 1, p_shot: event_id / 100, p_goal_estimate: 0 };
@@ -59,4 +59,28 @@ test("eventMs removes each half's video start", () => {
   assert.equal(eventMs(1.0, 2), 0); // the 2nd half's first frame
   assert.equal(eventMs(2316.76, 2), 2315760);
   assert.equal(eventMs(0.4, 2), 0); // before the first frame
+});
+
+const CSV = [
+  "event_id,half,time_ms,frame,class,team,actor_id,x_m,y_m",
+  "1,1,1000,25,Pass,A,1,0,0",
+  "2,1,3000,75,Goal,A,2,40,0",
+  "3,2,500,12,Goal,B,3,40,0",
+  "4,2,900,22,Shot,A,4,,",
+].join("\n");
+
+test("goalsFromCsv keeps only Goal rows", () => {
+  assert.deepEqual(goalsFromCsv(CSV), [
+    { half: 1, time_ms: 3000, team: "A" },
+    { half: 2, time_ms: 500, team: "B" },
+  ]);
+  assert.throws(() => goalsFromCsv("a,b\n1,2"));
+});
+
+test("scoreAt counts goals so far, and carries the 1st half into the 2nd", () => {
+  const goals = goalsFromCsv(CSV);
+  assert.deepEqual(scoreAt(goals, 1, 2999), { A: 0, B: 0 });
+  assert.deepEqual(scoreAt(goals, 1, 3000), { A: 1, B: 0 });
+  assert.deepEqual(scoreAt(goals, 2, 0), { A: 1, B: 0 }); // the 2nd half starts with the 1st half's goals
+  assert.deepEqual(scoreAt(goals, 2, 500), { A: 1, B: 1 });
 });

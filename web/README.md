@@ -19,6 +19,16 @@ python -m models.shot jobs/117092
 ln -sfn ../../jobs/117092/predictions/shot.json web/public/shot.json
 ```
 
+**Win chance** (optional). `win.json` comes from `models/win/`. The page also reads `events.csv` for the score (the `Goal` rows):
+
+```bash
+python -m models.win jobs/117092
+ln -sfn ../../jobs/117092/predictions/win.json web/public/win.json
+ln -sfn ../../jobs/117092/events.csv web/public/events.csv
+```
+
+The HUD shows a win-chance box under the shot box: score, and one bar split into A win, draw and B win, from the latest event. Assumed goal rates, not validated. It stays at the last event's value until the next event.
+
 **Videos** (about 13.4 GB). Accept the dataset conditions on Hugging Face first.
 
 ```bash

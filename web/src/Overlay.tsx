@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-import { clock, eventMs, latestIndex, latestPerTeam, pct, type ShotEntry, type Team } from "./replay.ts";
+import { clock, eventMs, type Goal, latestIndex, latestPerTeam, pct, scoreAt, type ShotEntry, type Team, type WinEntry } from "./replay.ts";
 import { frameAt, projector, type Player, type Spot, spotsAt, type Tracks } from "./tracks.ts";
 
 // Kit colours on the video: team A wears blue, team B white. Goalkeepers in yellow.
@@ -17,6 +17,8 @@ interface Scene {
   rows: ShotEntry[];
   half: number;
   training: boolean;
+  winRows: WinEntry[];
+  goals: Goal[];
 }
 
 interface Box { x: number; y: number; w: number; h: number }
@@ -185,6 +187,60 @@ function hud(ctx: CanvasRenderingContext2D, scene: Scene, tMs: number, r: Box) {
   ctx.textAlign = "left";
 }
 
+// Win chance box under the shot box (or at the top when there is no shot.json): score, and one bar split into A win, draw, B win.
+function winHud(ctx: CanvasRenderingContext2D, scene: Scene, tMs: number, r: Box) {
+  const i = latestIndex(scene.winRows, tMs);
+  if (scene.winRows.length === 0) return;
+  const w = Math.max(210, r.w * 0.2);
+  const u = w / 100;
+  const x0 = r.x + r.h * 0.03;
+  const y0 = r.y + r.h * 0.04 + (scene.rows.length > 0 ? 42 * u : 0);
+  const h = 31 * u;
+  const e = i >= 0 ? scene.winRows[i] : null;
+  const score = scoreAt(scene.goals, scene.half, tMs);
+  ctx.fillStyle = "rgba(6, 12, 20, 0.8)";
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, w, h, 3 * u);
+  ctx.fill();
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `800 ${6.2 * u}px system-ui, sans-serif`;
+  ctx.fillText("WIN CHANCE", x0 + 5 * u, y0 + 9.5 * u);
+  ctx.textAlign = "right";
+  ctx.fillText(`A ${score.A} – ${score.B} B`, x0 + w - 5 * u, y0 + 9.5 * u);
+  ctx.textAlign = "left";
+  ctx.font = `500 ${4.2 * u}px system-ui, sans-serif`;
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText("after the latest event, assumed goal rates", x0 + 5 * u, y0 + 15 * u);
+  const bx = x0 + 5 * u;
+  const bw = w - 10 * u;
+  const by = y0 + 18.5 * u;
+  const parts: [number, string][] = e
+    ? [[e.p_a_win, COLOR.A], [e.p_draw, "#64748b"], [e.p_b_win, COLOR.B]]
+    : [];
+  let x = bx;
+  for (const [p, c] of parts) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x, by, bw * p, 5 * u);
+    x += bw * p;
+  }
+  if (!e) {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+    ctx.fillRect(bx, by, bw, 5 * u);
+  }
+  ctx.font = `700 ${4.6 * u}px system-ui, sans-serif`;
+  ctx.fillStyle = COLOR.A;
+  ctx.fillText(e ? `A ${pct(e.p_a_win)}` : "A –", bx, y0 + 29 * u);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.textAlign = "center";
+  ctx.fillText(e ? `draw ${pct(e.p_draw)}` : "draw –", bx + bw / 2, y0 + 29 * u);
+  ctx.fillStyle = COLOR.B;
+  ctx.textAlign = "right";
+  ctx.fillText(e ? `B ${pct(e.p_b_win)}` : "B –", bx + bw, y0 + 29 * u);
+  ctx.textAlign = "left";
+}
+
 function paint(ctx: CanvasRenderingContext2D, w: number, h: number, vw: number, vh: number, scene: Scene, videoS: number) {
   ctx.clearRect(0, 0, w, h);
   if (!vw || !vh) return;
@@ -202,6 +258,7 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, vw: number, 
     minimap(ctx, spots, r);
   }
   hud(ctx, scene, tMs, r);
+  winHud(ctx, scene, tMs, r);
 }
 
 // Draws over the video on every frame it presents, so tags follow players during playback and seeking.

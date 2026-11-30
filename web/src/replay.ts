@@ -11,13 +11,23 @@ export interface ShotEntry {
   p_goal_estimate: number;
 }
 
+// win.json entry. Same keys as every prediction, plus the three outcomes (docs/ARCHITECTURE.md, contract 2).
+export interface WinEntry {
+  event_id: number;
+  half: number;
+  time_ms: number;
+  p_a_win: number;
+  p_draw: number;
+  p_b_win: number;
+}
+
 // One half's entries, in file order (sorted by time). Each half's clock restarts near 0.
-export function forHalf(entries: ShotEntry[], half: number): ShotEntry[] {
+export function forHalf<T extends { half: number }>(entries: T[], half: number): T[] {
   return entries.filter((e) => e.half === half);
 }
 
 // Index of the last entry with time_ms <= tMs, or -1 before the half's first event. Ties go to the later row.
-export function latestIndex(entries: ShotEntry[], tMs: number): number {
+export function latestIndex(entries: { time_ms: number }[], tMs: number): number {
   let lo = 0;
   let hi = entries.length;
   while (lo < hi) {
@@ -53,4 +63,29 @@ export function clock(ms: number): string {
 
 export function pct(p: number): string {
   return `${(p * 100).toFixed(1)}%`;
+}
+
+export interface Goal {
+  half: number;
+  time_ms: number;
+  team: Team;
+}
+
+// The Goal rows of events.csv (columns: docs/ARCHITECTURE.md, contract 1). No field holds a comma.
+export function goalsFromCsv(text: string): Goal[] {
+  const [head, ...lines] = text.trim().split(/\r?\n/);
+  const col = (name: string) => head.split(",").indexOf(name);
+  const [h, t, c, tm] = ["half", "time_ms", "class", "team"].map(col);
+  if (Math.min(h, t, c, tm) < 0) throw new Error("not an events.csv");
+  return lines
+    .map((l) => l.split(","))
+    .filter((f) => f[c] === "Goal")
+    .map((f) => ({ half: Number(f[h]), time_ms: Number(f[t]), team: f[tm] as Team }));
+}
+
+// Score after every goal up to this time of this half. Goals of the 1st half count in the 2nd.
+export function scoreAt(goals: Goal[], half: number, tMs: number): Record<Team, number> {
+  const out = { A: 0, B: 0 };
+  for (const g of goals) if (g.half < half || (g.half === half && g.time_ms <= tMs)) out[g.team]++;
+  return out;
 }

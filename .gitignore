@@ -17,3 +17,4 @@ node_modules/
 web/public/*.mp4
 web/public/*.json
 web/public/*.bin
+web/public/events.csv
