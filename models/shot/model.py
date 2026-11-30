@@ -74,29 +74,33 @@ def tuning_split(n):
 
 
 def choose_c(X, y):
-    """X, y: 1st-half rows in order. Returns (C, {C: validation Brier}); C_DEFAULT if it cannot choose."""
+    """X, y: 1st-half rows in order. Returns (C, {C: validation Brier}, note); C_DEFAULT and {} if it cannot choose."""
     train_end, val_start = tuning_split(len(y))
-    if not y[val_start:].any():
-        return C_DEFAULT, {}
+    y_val = y[val_start:]
+    if not y_val.any():
+        return C_DEFAULT, {}, f"C={C_DEFAULT} kept: no positives in the last {VAL_SHARE:.0%} of the 1st half"
     scores = {}
     for c in C_GRID:
         m = fit(X.iloc[:train_end], y[:train_end], c)
         if m is None:
-            return C_DEFAULT, {}
-        scores[c] = brier_score_loss(y[val_start:], m.predict_proba(X.iloc[val_start:])[:, 1])
-    return min(scores, key=scores.get), scores
+            return C_DEFAULT, {}, f"C={C_DEFAULT} kept: one label class in the tuning training rows"
+        scores[c] = brier_score_loss(y_val, m.predict_proba(X.iloc[val_start:])[:, 1])
+    best, rate = min(scores, key=scores.get), y[:train_end].mean()
+    tried = ", ".join(f"C={k} {v:.4f}" for k, v in scores.items())
+    return best, scores, (f"C={best}. Tuning on the 1st half: fit rows 1-{train_end}, scored rows "
+                          f"{val_start + 1}-{len(y)} ({len(y_val)} rows, {y_val.sum()} positive). Brier {tried}; "
+                          f"constant {rate:.3f} scores {brier_score_loss(y_val, np.full(len(y_val), rate)):.4f}")
 
 
 def regression(events):
     """Logistic regression fitted on the 1st half. Returns (p_shot for every row, note), p_shot None if it cannot fit."""
     first = first_half(events)
     X, y = features(events), labels(events[first])
-    c, scores = choose_c(X[first], y)
+    c, _, note = choose_c(X[first], y)
     m = fit(X[first], y, c)
     if m is None:
         return None, "1st half has one label class"
-    tried = ", ".join(f"C={k}: {v:.4f}" for k, v in scores.items()) or "not possible, kept default"
-    return m.predict_proba(X)[:, 1], f"logistic regression, C={c}; validation Brier {tried}"
+    return m.predict_proba(X)[:, 1], f"logistic regression, {note}"
 
 
 def predict(events):

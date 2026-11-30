@@ -5,6 +5,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from contracts import CLASSES, validate_events
 from models.shot import model
@@ -106,10 +110,44 @@ def test_tuning_fits_only_the_purged_training_rows(fixture_events, monkeypatch):
     X, y = features(first), labels(first)
     seen, real_fit = [], model.fit
     monkeypatch.setattr(model, "fit", lambda X_, y_, c: seen.append(list(X_.index)) or real_fit(X_, y_, c))
-    c, scores = model.choose_c(X, y)
+    c, scores, _ = model.choose_c(X, y)
     train_end, _ = tuning_split(len(y))
     assert len(scores) == len(model.C_GRID) and c in model.C_GRID
     assert seen == [list(range(train_end))] * len(model.C_GRID)
+
+
+def test_choose_c_picks_the_lowest_validation_brier(fixture_events):
+    first = fixture_events[fixture_events["half"] == "1"]
+    X, y = features(first), labels(first)
+    train_end, val_start = tuning_split(len(y))
+    expected = {}
+    for c in model.C_GRID:
+        pipe = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(C=c, max_iter=1000))
+        p = pipe.fit(X.iloc[:train_end], y[:train_end]).predict_proba(X.iloc[val_start:])[:, 1]
+        expected[c] = np.mean((p - y[val_start:]) ** 2)
+    c, scores, note = model.choose_c(X, y)
+    assert scores == pytest.approx(expected) and c == min(expected, key=expected.get)
+    assert f"scored rows {val_start + 1}-{len(y)}" in note and "constant" in note
+
+
+def test_choose_c_keeps_the_default_when_validation_has_no_positives(fixture_events):
+    first = fixture_events[fixture_events["half"] == "1"].copy()
+    first.loc[first["class"] == "Goal", "class"] = "Pass"  # both 1st-half goals sit in the validation rows
+    X, y = features(first), labels(first)
+    _, val_start = tuning_split(len(y))
+    assert y[:val_start].any() and not y[val_start:].any()
+    c, scores, _ = model.choose_c(X, y)
+    assert (c, scores) == (model.C_DEFAULT, {})
+
+
+def test_final_model_is_refit_on_the_whole_first_half_with_the_chosen_c(fixture_events):
+    first = (fixture_events["half"] == "1").to_numpy()
+    X, y = features(fixture_events), labels(fixture_events[first])
+    c, _, _ = model.choose_c(X[first], y)
+    assert c != model.C_DEFAULT  # so a refit with the default would be caught
+    p, note = regression(fixture_events)
+    assert f"C={c}" in note
+    assert (p == model.fit(X[first], y, c).predict_proba(X)[:, 1]).all()
 
 
 def test_imputer_and_scaler_are_fitted_on_the_fitted_rows_only(fixture_events):
