@@ -132,10 +132,14 @@ def test_fit_ignores_the_second_half(fixture_events):
     assert (predict(changed)[0][first] == predict(fixture_events)[0][first]).all()
 
 
-def test_first_half_without_positives_uses_base_rate_zero(fixture_events, tmp_path):
-    quiet = fixture_events.copy()
+def quiet_first_half(events):
+    quiet = events.copy()
     quiet.loc[(quiet["half"] == "1") & quiet["class"].isin(["Shot", "Goal"]), "class"] = "Pass"
-    assert {e["p_shot"] for e in run(quiet, tmp_path)} == {0.0}
+    return quiet
+
+
+def test_first_half_without_positives_uses_base_rate_zero(fixture_events, tmp_path):
+    assert {e["p_shot"] for e in run(quiet_first_half(fixture_events), tmp_path)} == {0.0}
 
 
 def test_missing_positions_in_the_first_half_are_filled(fixture_events):
@@ -156,9 +160,37 @@ def test_episodes_merge_same_team_attempts_within_the_window():
     assert episodes(events) == 4
 
 
+def test_episodes_gap_of_exactly_window_rows_is_the_same_episode():
+    from models.shot.report import episodes
+    assert episodes(rows(("Shot", "A"), *[("Pass", "B")] * (WINDOW - 1), ("Shot", "A"))) == 1
+
+
 def test_report_runs_on_the_fixture(fixture_events, tmp_path, capsys):
     from models.shot import report
     (tmp_path / "events.csv").write_text(FIXTURE.read_text())
     report.main(tmp_path)
     out = capsys.readouterr().out
     assert "Brier" in out and "distance" in out and "rough heuristic" in out
+    assert "Shipped in shot.json: regression" in out
+
+
+def test_report_scores_the_second_half_against_the_first_half_rate(fixture_events):
+    from models.shot.report import score
+    s = score(fixture_events)
+    second = (fixture_events["half"] == "2").to_numpy()
+    y = labels(fixture_events)[second]
+    assert (len(s["y"]), s["y"].sum(), s["episodes"]) == (21, 17, 3) and (s["y"] == y).all()
+    assert s["brier_model"] == pytest.approx(np.mean((regression(fixture_events)[0][second] - y) ** 2))
+    assert s["brier_base"] == pytest.approx(np.mean((15 / 20 - y) ** 2))
+
+
+def test_report_falls_back_to_the_baseline_when_regression_cannot_fit(fixture_events, tmp_path, capsys):
+    from models.shot import report
+    quiet_first_half(fixture_events).to_csv(tmp_path / "events.csv", index=False)
+    report.main(tmp_path)
+    assert "Shipped in shot.json: baseline" in capsys.readouterr().out
+
+
+def test_distance_bins_keep_the_goal_centre_and_mark_unknown():
+    from models.shot.report import distance_bins
+    assert list(distance_bins(np.array([0.0, 20.0, 20.1, np.nan]))) == ["0-20 m", "0-20 m", "20-35 m", "unknown"]
