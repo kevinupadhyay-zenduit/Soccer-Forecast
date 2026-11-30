@@ -143,3 +143,22 @@ def test_missing_positions_in_the_first_half_are_filled(fixture_events):
     holes.loc[[0, 2], ["x_m", "y_m"]] = ""  # inside the fixture's 4-row tuning slice; all-blank is a shared test
     p, _ = regression(holes)
     assert np.isfinite(p).all()
+
+
+def test_episodes_merge_same_team_attempts_within_the_window():
+    from models.shot.report import episodes
+    events = pd.concat([
+        rows(("Shot", "A"), ("Pass", "B"), ("Shot", "A"),   # one A episode: second shot is 2 rows later
+             *[("Pass", "B")] * 10, ("Goal", "A"),          # 11 rows after the last A shot: new episode
+             ("Shot", "B")),                                # B's own episode
+        rows(("Shot", "A"), half=2),                        # a new half starts a new episode
+    ], ignore_index=True)
+    assert episodes(events) == 4
+
+
+def test_report_runs_on_the_fixture(fixture_events, tmp_path, capsys):
+    from models.shot import report
+    (tmp_path / "events.csv").write_text(FIXTURE.read_text())
+    report.main(tmp_path)
+    out = capsys.readouterr().out
+    assert "Brier" in out and "distance" in out and "rough heuristic" in out
