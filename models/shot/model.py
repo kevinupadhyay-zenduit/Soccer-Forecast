@@ -1,6 +1,11 @@
 """Shot chance: will the acting team have a Shot or Goal in the next WINDOW events? Guide: docs/MODEL_3_SCORING.md."""
 import numpy as np
 import pandas as pd
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 from contracts import CLASSES
 
@@ -8,6 +13,10 @@ WINDOW = 10  # events ahead, both teams count. A choice, not a fact
 ATTEMPTS = ("Shot", "Goal")  # a goal is its own row, never also a Shot (checked on 117092 only)
 # Rough heuristic, not fitted or validated: goals / (shots + goals) over ten matches, ignoring shot position.
 GOAL_PER_SHOT = 44 / 310
+C_GRID = (0.01, 0.1, 1)  # regularisation strengths tried
+C_DEFAULT = 0.1  # kept when the tuning slice cannot choose
+VAL_SHARE = 0.3  # last share of the 1st half used to choose C
+USE_REGRESSION = True  # False ships the base rate (the guide's rule if the model does not beat it)
 
 
 def first_half(events):
@@ -48,7 +57,55 @@ def base_rate(events):
     return float(labels(events[first_half(events)]).mean())
 
 
+def fit(X, y, c):
+    """The imputer and scaler are inside the pipeline, so they only see the rows passed here.
+    None when y has one class: nothing to learn, use the base rate."""
+    if len(set(y)) < 2:
+        return None
+    return make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
+                         LogisticRegression(C=c, max_iter=1000)).fit(X, y)
+
+
+def tuning_split(n):
+    """Fit on rows [0, train_end), score on rows [val_start, n). Rows whose WINDOW-row label
+    would reach into the scored rows are left out of training."""
+    val_start = int(n * (1 - VAL_SHARE))
+    return max(0, val_start - WINDOW), val_start
+
+
+def choose_c(X, y):
+    """X, y: 1st-half rows in order. Returns (C, {C: validation Brier}); C_DEFAULT if it cannot choose."""
+    train_end, val_start = tuning_split(len(y))
+    if not y[val_start:].any():
+        return C_DEFAULT, {}
+    scores = {}
+    for c in C_GRID:
+        m = fit(X.iloc[:train_end], y[:train_end], c)
+        if m is None:
+            return C_DEFAULT, {}
+        scores[c] = brier_score_loss(y[val_start:], m.predict_proba(X.iloc[val_start:])[:, 1])
+    return min(scores, key=scores.get), scores
+
+
+def regression(events):
+    """Logistic regression fitted on the 1st half. Returns (p_shot for every row, note), p_shot None if it cannot fit."""
+    first = first_half(events)
+    X, y = features(events), labels(events[first])
+    c, scores = choose_c(X[first], y)
+    m = fit(X[first], y, c)
+    if m is None:
+        return None, "1st half has one label class"
+    tried = ", ".join(f"C={k}: {v:.4f}" for k, v in scores.items()) or "not possible, kept default"
+    return m.predict_proba(X)[:, 1], f"logistic regression, C={c}; validation Brier {tried}"
+
+
 def predict(events):
     """p_shot for every row, using the 1st half only. Returns (p_shot, note)."""
+    why = ""
+    if USE_REGRESSION:
+        p, note = regression(events)
+        if p is not None:
+            return p, note
+        why = f" ({note})"
     rate = base_rate(events)
-    return np.full(len(events), rate), f"base rate {rate:.3f}"
+    return np.full(len(events), rate), f"base rate {rate:.3f}{why}"

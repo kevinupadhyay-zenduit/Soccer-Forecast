@@ -7,8 +7,10 @@ import pandas as pd
 import pytest
 
 from contracts import CLASSES, validate_events
+from models.shot import model
 from models.shot.__main__ import main
-from models.shot.model import GOAL_PER_SHOT, WINDOW, base_rate, features, geometry, labels
+from models.shot.model import (GOAL_PER_SHOT, WINDOW, base_rate, features, geometry, labels, predict,
+                               regression, tuning_split)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "events.csv"
 
@@ -88,3 +90,56 @@ def test_features_flag_missing_positions_and_one_class_per_row(fixture_events):
     assert X.loc[missing, ["dist", "angle"]].isna().all().all()
     assert X.loc[~missing, ["dist", "angle"]].notna().all().all()
     assert (X[CLASSES].sum(axis=1) == 1).all()
+
+
+def test_tuning_split_drops_training_rows_whose_labels_reach_validation():
+    assert tuning_split(1029) == (710, 720)
+    for n in range(200):
+        train_end, val_start = tuning_split(n)
+        assert 0 <= train_end <= val_start <= n
+        if train_end:  # the last training row's label window ends before validation starts
+            assert (train_end - 1) + WINDOW < val_start
+
+
+def test_tuning_fits_only_the_purged_training_rows(fixture_events, monkeypatch):
+    first = fixture_events[fixture_events["half"] == "1"]
+    X, y = features(first), labels(first)
+    seen, real_fit = [], model.fit
+    monkeypatch.setattr(model, "fit", lambda X_, y_, c: seen.append(list(X_.index)) or real_fit(X_, y_, c))
+    c, scores = model.choose_c(X, y)
+    train_end, _ = tuning_split(len(y))
+    assert len(scores) == len(model.C_GRID) and c in model.C_GRID
+    assert seen == [list(range(train_end))] * len(model.C_GRID)
+
+
+def test_imputer_and_scaler_are_fitted_on_the_fitted_rows_only(fixture_events):
+    X, y = features(fixture_events), labels(fixture_events)
+    pipe = model.fit(X.iloc[:20], y[:20], model.C_DEFAULT)
+    assert pipe[0].statistics_[0] == pytest.approx(X["dist"].iloc[:20].median())
+    assert pipe[1].mean_[0] == pytest.approx(X["dist"].iloc[:20].mean())
+
+
+def test_regression_is_used_on_the_fixture(fixture_events):
+    p, note = regression(fixture_events)
+    assert note.startswith("logistic regression") and p.std() > 0
+    assert ((0 <= p) & (p <= 1)).all()
+
+
+def test_fit_ignores_the_second_half(fixture_events):
+    changed = fixture_events.copy()
+    changed.loc[changed["half"] == "2", "class"] = "Goal"
+    first = (fixture_events["half"] == "1").to_numpy()
+    assert (predict(changed)[0][first] == predict(fixture_events)[0][first]).all()
+
+
+def test_first_half_without_positives_uses_base_rate_zero(fixture_events, tmp_path):
+    quiet = fixture_events.copy()
+    quiet.loc[(quiet["half"] == "1") & quiet["class"].isin(["Shot", "Goal"]), "class"] = "Pass"
+    assert {e["p_shot"] for e in run(quiet, tmp_path)} == {0.0}
+
+
+def test_missing_positions_in_the_first_half_are_filled(fixture_events):
+    holes = fixture_events.copy()
+    holes.loc[[0, 2], ["x_m", "y_m"]] = ""  # inside the fixture's 4-row tuning slice; all-blank is a shared test
+    p, _ = regression(holes)
+    assert np.isfinite(p).all()
