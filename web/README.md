@@ -68,7 +68,7 @@ Everything linked into `web/public/` is ignored by git.
 ## Player overlay
 
 - A replay of the dataset's annotated tracking (GSR), not detection from the video. Players without a GSR position that frame have no tag.
-- Tags show jersey numbers. Blue is team A, pink team B, yellow the goalkeepers. The minimap uses the same positions, with the far touchline on top as in the video.
+- Tags show jersey numbers in kit colours: blue for team A, white for team B, yellow for the goalkeepers. The minimap uses the same positions, with the far touchline on top as in the video.
 - Where a tag sits: `web/tracks.py` takes each player's GSR pitch position and projects it with a camera fitted to the GSR pitch-line points (`web/camera.py`; 61 points, median 2 px from their lines). The GSR image boxes are not used: on this curved panorama they miss players by up to about 150 px.
 - GSR pitch positions are snapped to a grid of about 1 m, so each is averaged over 11 frames (0.44 s). Tags can sit about a player's width off, mostly on the near side.
 - The overlay redraws on every frame the video presents. Use the page's **Full screen** button: the video's own full screen would hide the overlay.

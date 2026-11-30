@@ -3,7 +3,8 @@ import { type RefObject, useEffect, useRef } from "react";
 import { clock, eventMs, latestIndex, latestPerTeam, pct, type ShotEntry, type Team } from "./replay.ts";
 import { frameAt, projector, type Player, type Spot, spotsAt, type Tracks } from "./tracks.ts";
 
-const COLOR: Record<Team | "keeper", string> = { A: "#38bdf8", B: "#f472b6", keeper: "#facc15" };
+// Kit colours on the video: team A wears blue, team B white. Goalkeepers in yellow.
+const COLOR: Record<Team | "keeper", string> = { A: "#38bdf8", B: "#f1f5f9", keeper: "#facc15" };
 // The shot model's baseline: the 1st-half positive rate, from python -m models.shot.report.
 const BASE_RATE = 0.0933;
 const RING_M = 0.7; // ground ring radius around each player
@@ -46,7 +47,7 @@ function players(ctx: CanvasRenderingContext2D, spots: Spot[], project: ReturnTy
     ctx.stroke();
   }
   // Tags, nearest player first so near tags keep their place. Stacked tags move up with a leader line.
-  const font = px(Math.max(8, 22 * s));
+  const font = px(Math.min(20, Math.max(8, 22 * s))); // readable when small, not oversized on big or zoomed views
   ctx.font = `700 ${font}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
