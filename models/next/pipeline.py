@@ -35,13 +35,14 @@ def score(predictions, actual):
             "per_outcome": outcomes}
 
 
-def make_predictions(events, trained):
+def make_predictions(events, trained, in_sample=None):
     result = trained["class_third"]
     payload = {
         "schema_version": 1, "model": "next",
         "predictions": [
             {"event_id": int(row["event_id"]), "half": int(row["half"]),
-             "time_ms": int(row["time_ms"]), "in_sample": int(row["half"]) == 1,
+             "time_ms": int(row["time_ms"]),
+             "in_sample": int(row["half"]) == 1 if in_sample is None else in_sample,
              "probs": predict(result["model"], state_for(row), result["alpha"])}
             for row in events.to_dict("records")
         ],
