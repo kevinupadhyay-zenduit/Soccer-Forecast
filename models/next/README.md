@@ -1,5 +1,12 @@
 # Model 2: Next Move Probability
 
+The separate-match milestone is documented in [FROZEN.md](FROZEN.md):
+train/save, held-out evaluation, and inference without target fitting.
+The original single-match command and reference results below remain
+compatible. Raw-video requirements and the first detector smoke test are
+in [VIDEO_INPUTS.md](VIDEO_INPUTS.md). Real unseen-match accuracy is still
+unverified because the required additional annotated CSVs are unavailable.
+
 Kevin's model predicts the next event class and whether the current team
 or its opponent performs it. All 24 `class|same/other` outcomes come from
 the shared contract. Features use only the current event's class and

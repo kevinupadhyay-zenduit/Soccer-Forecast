@@ -56,3 +56,24 @@ public (`gated: auto`), but required BAS/GSR HEAD requests returned 401.
 No raw files or credentials downloaded. GitHub currently reports no push
 permission. Repository inspection found annotation conversion, but no
 video-to-event detector, video assets, or replay implementation.
+
+## Execution record
+
+- Match-loading tests failed on the absent module, then 9 passed.
+- Core artifact/training/inference tests failed on absent modules, then
+  passed with exact save/load prediction equality and no-refit guards.
+- CLI tests failed on the missing command entry point, then passed.
+- Final suite: 107 passed, 11 expected skips; 63 Model 2 tests include 37
+  frozen-flow tests. Added unequal-match-size weighting and blank-position
+  checks in addition to the isolation and truncation cases.
+- All three new commands ran on synthetic fixture variants, with a saved
+  synthetic artifact; real-data training exits nonzero and lists missing
+  match CSVs without creating a misleading real artifact.
+- Compared all real 117092 predictions and the entire report with the
+  known demo commit: exact equality. No shared or other-owner files changed.
+- Checked configured Hugging Face access without exposing credentials:
+  none is configured. Real data and raw-video checks stay explicitly open.
+- Final author review covered split leakage, saved counts, loaded feature
+  compatibility, same/other labels, atomic outputs and evidence labeling.
+- GitHub connector and local CLI both confirm `push: false`; no draft PR
+  can be published from this account without repository write access.
