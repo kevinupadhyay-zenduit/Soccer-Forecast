@@ -2,12 +2,13 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
-from contracts import validate_events
+from contracts import CLASSES, validate_events
 from models.shot.__main__ import main
-from models.shot.model import GOAL_PER_SHOT, WINDOW, base_rate, labels
+from models.shot.model import GOAL_PER_SHOT, WINDOW, base_rate, features, geometry, labels
 
 FIXTURE = Path(__file__).parent / "fixtures" / "events.csv"
 
@@ -72,3 +73,18 @@ def test_no_first_half_rows_exits_with_message(fixture_events, tmp_path):
     second["event_id"] = [str(i) for i in range(1, len(second) + 1)]
     with pytest.raises(SystemExit, match="1st-half"):
         run(second, tmp_path)
+
+
+def test_geometry_near_goal_beats_halfway_line():
+    dist, angle = geometry(np.array([45.0, 0.0]), np.array([0.0, 0.0]))
+    assert dist[0] < dist[1] and angle[0] > angle[1]
+
+
+def test_features_flag_missing_positions_and_one_class_per_row(fixture_events):
+    X = features(fixture_events)
+    assert list(X.columns) == ["dist", "angle", "no_pos", *CLASSES]
+    missing = (fixture_events["x_m"] == "").to_numpy()
+    assert missing.sum() == 2 and (X["no_pos"].to_numpy() == missing).all()
+    assert X.loc[missing, ["dist", "angle"]].isna().all().all()
+    assert X.loc[~missing, ["dist", "angle"]].notna().all().all()
+    assert (X[CLASSES].sum(axis=1) == 1).all()
