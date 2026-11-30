@@ -106,7 +106,7 @@ python -m models.shot.live <job_dir> <gsr_1st.json> <gsr_2nd.json>  # writes pre
 - Positions are the mean of the current frame and the 10 before it. No later frames are used.
 - Updates stop at the next event, `MAX_CARRY_S = 6` s after the `Drive` (95% of 1st-half Drives have the next event within 5.9 s on 117092), or when the player is tracked in fewer than 6 of the last 11 frames. Nothing is updated after other event classes.
 - On 117092: 7,902 estimates after 777 of 781 Drives. 751 carries stopped at the next event and 30 at the cap.
-- To show it: an estimate holds from its `time_ms` for `step_frames` (0.2 s). When none covers a time, show the `shot.json` value.
+- To show it: use an estimate only while its `Drive` is still the latest event, from its `time_ms` for at most `step_frames` (0.2 s). Otherwise show the `shot.json` value.
 - Not validated. The 2nd-half Brier score covers event-time predictions only. Label these "experimental position-updated estimate" wherever they are shown.
 
 ## Later

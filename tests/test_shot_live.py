@@ -9,8 +9,8 @@ import pytest
 from contracts import validate_events
 from models.shot import live
 from models.shot.__main__ import main as shot_main
-from models.shot.live import (FPS, MAX_CARRY_S, MIN_SEEN, STEP_FRAMES, TRAIL_FRAMES, carries, estimates, fitted,
-                              trailing)
+from models.shot.live import (FPS, MAX_CARRY_S, MIN_SEEN, STEP_FRAMES, TRAIL_FRAMES, carries, clock, estimates,
+                              fitted, read_tracks, sign, trailing, wanted)
 from models.shot.model import features
 
 FIXTURE = Path(__file__).parent / "fixtures" / "events.csv"
@@ -116,7 +116,43 @@ def test_estimates_stop_for_good_when_tracking_drops(fixture_events):
     players[1][a2] = {f: p for f, p in players[1][a2].items() if not 96 <= f <= 104}  # back again from frame 105
     m = fitted(fixture_events)
     first = [e["frame"] for e in estimates(fixture_events, flat(players), m) if e["event_id"] == 2]
-    assert first == [80, 85, 90, 95, 100]  # 100 still sees frames 90..95 (6); 105 sees 95 and 105 only
+    assert first == [80, 85, 90, 95, 100]  # 100 still sees frames 90..95 (6); 101 sees 91..95 (5)
+
+
+def test_tracking_is_checked_on_every_frame_not_only_estimate_frames(fixture_events):
+    players = tracks_for(fixture_events)
+    a2 = fixture_events.iloc[1]["actor_id"]
+    players[1][a2] = {f: p for f, p in players[1][a2].items() if f not in (92, 93, 94, 95, 101, 102)}
+    frames = [e["frame"] for e in estimates(fixture_events, flat(players), fitted(fixture_events)) if e["event_id"] == 2]
+    assert frames == [80, 85, 90, 95, 100]  # frame 102 sees 5 of 11; frame 105 sees 7 but comes after it
+
+
+def test_wanted_covers_every_frame_the_checks_read(fixture_events):
+    want = wanted(fixture_events)
+    for i, frames in carries(fixture_events):
+        r = fixture_events.iloc[i]
+        need = {(g, r["actor_id"]) for f in frames for h in range(f - STEP_FRAMES + 1, f + 1)
+                for g in range(h - TRAIL_FRAMES + 1, h + 1)}
+        assert need <= want[int(r["half"])]
+
+
+def test_flip_sign_for_each_team_and_half():
+    # docs/ARCHITECTURE.md: A is left in the 1st half, sides swap at half time, left attacks +x
+    assert [sign(1, "A"), sign(1, "B"), sign(2, "A"), sign(2, "B")] == [1, -1, -1, 1]
+
+
+def test_read_tracks_turns_1_based_image_ids_into_0_based_frames(tmp_path):
+    anns = [{"supercategory": "object", "image_id": "1170920" + f"{f:06d}", "attributes": {"player_id": 7, "team": "left"},
+             "bbox_pitch": {"x_bottom_middle": float(f), "y_bottom_middle": 0.0}} for f in (1, 2, 3)]
+    (tmp_path / "g.json").write_text(json.dumps({"annotations": anns}))
+    assert read_tracks(tmp_path / "g.json", {(0, "7"), (2, "7")}) == {(0, "7"): (1.0, 0.0), (2, "7"): (3.0, 0.0)}
+
+
+def test_estimate_times_count_from_the_drive_time_not_from_frame_times(fixture_events):
+    events = fixture_events.copy()
+    events.loc[1, "time_ms"] = "3010"  # Drive at frame 75: 10 ms off 75 * 40, like some real rows
+    out = [e for e in estimates(events, flat(tracks_for(events)), fitted(events)) if e["event_id"] == 2]
+    assert [e["time_ms"] for e in out] == [clock(3010, 75, e["frame"]) for e in out] == [3210 + 200 * i for i in range(len(out))]
 
 
 def test_standing_still_reproduces_the_event_time_prediction_in_both_flips(fixture_events, tmp_path):

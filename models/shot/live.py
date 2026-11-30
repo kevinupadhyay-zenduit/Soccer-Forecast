@@ -86,6 +86,11 @@ def read_tracks(path, wanted):
     return pos
 
 
+def sign(half, team):
+    """1 if the team attacks +x in that half's tracking, else -1 (positions are mirrored in both axes)."""
+    return 1 if team == LEFT_TEAM[half] else -1
+
+
 def trailing(pos, actor, frame):
     """Mean position over this frame and the TRAIL_FRAMES - 1 before it. None if the actor is
     tracked in fewer than MIN_SEEN of them."""
@@ -94,11 +99,12 @@ def trailing(pos, actor, frame):
 
 
 def wanted(events):
-    """{half: (frame, actor_id) pairs} that trailing() may read."""
+    """{half: (frame, actor_id) pairs} that estimates() may read: every frame's window up to the last estimate."""
     out = {1: set(), 2: set()}
     for i, frames in carries(events):
         r = events.iloc[i]
-        out[int(r["half"])].update((g, r["actor_id"]) for f in frames for g in range(f - TRAIL_FRAMES + 1, f + 1))
+        out[int(r["half"])].update((g, r["actor_id"]) for f in frames
+                                   for g in range(f - STEP_FRAMES - TRAIL_FRAMES + 2, f + 1))
     return out
 
 
@@ -108,13 +114,16 @@ def estimates(events, tracks, m):
     for i, frames in carries(events):
         r = events.iloc[i]
         half = int(r["half"])
-        sign = 1 if r["team"] == LEFT_TEAM[half] else -1
+        k = sign(half, r["team"])
         for f in frames:
+            # every frame since the last estimate must pass the tracking check, not only this one
+            if any(trailing(tracks[half], r["actor_id"], g) is None for g in range(f - STEP_FRAMES + 1, f)):
+                break
             p = trailing(tracks[half], r["actor_id"], f)
             if p is None:
                 break
-            x = round(min(X_MAX, max(-X_MAX, sign * p[0])) + 0.0, 2)
-            y = round(min(Y_MAX, max(-Y_MAX, sign * p[1])) + 0.0, 2)
+            x = round(min(X_MAX, max(-X_MAX, k * p[0])) + 0.0, 2)
+            y = round(min(Y_MAX, max(-Y_MAX, k * p[1])) + 0.0, 2)
             rows.append({"class": "Drive", "x_m": x, "y_m": y})
             out.append({"event_id": int(r["event_id"]), "half": half, "time_ms": clock(r["time_ms"], r["frame"], f),
                         "frame": f, "in_sample": half == 1, "team": r["team"], "actor_id": r["actor_id"],
