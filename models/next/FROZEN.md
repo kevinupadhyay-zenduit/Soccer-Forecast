@@ -1,5 +1,10 @@
 # Frozen Model 2: annotated-match milestone
 
+**Current status:** the real experiment has completed. See [RESULTS.md](RESULTS.md)
+for the fixed-split scores and frozen-artifact checks. Access-blocker notes
+below record the initial implementation environment; the four CSVs and raw
+sources are now available locally, but are not included in this branch.
+
 The original `python -m models.next <job_dir>` demo is unchanged. Its
 first-half fit and second-half scores remain a reference for match 117092.
 The new `python -m models.next.frozen` commands train on separate matches
@@ -65,9 +70,8 @@ python -m pytest tests/test_next.py tests/test_next_frozen.py -q
 python -m pytest -q -rs
 ```
 
-Real training currently fails clearly with missing CSV paths, and creates
-no artifact. The four prepared real CSVs below are needed to run that
-experiment. The inference command also accepts any other new stable match
+On a fresh checkout, real training fails clearly until the four prepared
+CSVs below are supplied. The inference command also accepts any other new stable match
 ID and a job folder containing a valid annotated CSV; it does not need a
 manifest, training files, tuning files, or any target training labels.
 
@@ -185,6 +189,5 @@ The full suite passed: 107 tests, with 11 expected skips (five inapplicable
 validator cases; three each for the unimplemented win/shot models).
 Model 2 accounts for 63 passing tests, including 37 frozen-flow tests.
 
-**Real unseen-match accuracy remains open.** No independent real train,
-tuning or test match has been fitted/evaluated. Detector and replay-browser
-behavior also remain unverified; see `VIDEO_INPUTS.md` for the first test.
+The subsequent real experiment is recorded in [RESULTS.md](RESULTS.md).
+Detector behavior remains unverified; see `VIDEO_INPUTS.md` for its first test.
