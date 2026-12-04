@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useRef } from "react";
 
 import { clock, eventMs, type Goal, latestIndex, latestPerTeam, pct, scoreAt, type ShotEntry, type Team, type WinEntry } from "./replay.ts";
 import { frameAt, projector, type Player, type Spot, spotsAt, type Tracks } from "./tracks.ts";
+import { nextAt, type NextEntry, type EventEntry } from "./replay.ts";
 
 // Kit colours on the video: team A wears blue, team B white. Goalkeepers in yellow.
 const COLOR: Record<Team | "keeper", string> = { A: "#38bdf8", B: "#f1f5f9", keeper: "#facc15" };
@@ -19,6 +20,8 @@ interface Scene {
   training: boolean;
   winRows: WinEntry[];
   goals: Goal[];
+  nextRows: NextEntry[];
+  eventRows: EventEntry[];
 }
 
 interface Box { x: number; y: number; w: number; h: number }
@@ -241,6 +244,27 @@ function winHud(ctx: CanvasRenderingContext2D, scene: Scene, tMs: number, r: Box
   ctx.textAlign = "left";
 }
 
+function nextHud(ctx: CanvasRenderingContext2D, scene: Scene, tMs: number, r: Box) {
+  if (r.w < 640 || scene.nextRows.length === 0) return; // narrow screens have the accessible text panel below
+  const current = nextAt(scene.nextRows, scene.eventRows, tMs);
+  const w = Math.max(260, r.w * 0.25), u = w / 100;
+  const x = r.x + r.w - w - r.h * 0.03, y = r.y + r.h * 0.04;
+  ctx.fillStyle = "rgba(6, 12, 20, 0.8)";
+  ctx.beginPath(); ctx.roundRect(x, y, w, 47 * u, 3 * u); ctx.fill();
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#ffffff";
+  ctx.font = `800 ${6.2 * u}px system-ui, sans-serif`;
+  ctx.fillText("NEXT MOVE", x + 5 * u, y + 9.5 * u);
+  if (!current) { ctx.font = `500 ${4.5 * u}px system-ui, sans-serif`; ctx.fillText("No matching event yet", x + 5 * u, y + 20 * u); return; }
+  current.outcomes.forEach((outcome, index) => {
+    ctx.font = `600 ${4.6 * u}px system-ui, sans-serif`;
+    ctx.fillStyle = COLOR[outcome.team as Team]; ctx.textAlign = "left";
+    ctx.fillText(`${outcome.team}: ${outcome.eventClass}`, x + 5 * u, y + (20 + index * 8) * u, w - 25 * u);
+    ctx.textAlign = "right"; ctx.fillText(pct(outcome.probability), x + w - 5 * u, y + (20 + index * 8) * u);
+  });
+  ctx.textAlign = "left"; ctx.fillStyle = "#cbd5e1"; ctx.font = `500 ${4 * u}px system-ui, sans-serif`;
+  ctx.fillText(current.entry.in_sample ? "training data" : "out of sample", x + 5 * u, y + 44 * u);
+}
+
 function paint(ctx: CanvasRenderingContext2D, w: number, h: number, vw: number, vh: number, scene: Scene, videoS: number) {
   ctx.clearRect(0, 0, w, h);
   if (!vw || !vh) return;
@@ -259,6 +283,7 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, vw: number, 
   }
   hud(ctx, scene, tMs, r);
   winHud(ctx, scene, tMs, r);
+  nextHud(ctx, scene, tMs, r);
 }
 
 // Draws over the video on every frame it presents, so tags follow players during playback and seeking.

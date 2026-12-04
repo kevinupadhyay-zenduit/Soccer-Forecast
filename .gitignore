@@ -14,6 +14,7 @@ __pycache__/
 
 # Web (later)
 node_modules/
+web/dist/
 web/public/*.mp4
 web/public/*.json
 web/public/*.bin

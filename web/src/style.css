@@ -17,3 +17,7 @@ footer { margin-top: 24px; font-size: 0.8rem; color: #555; }
 .stage video { display: block; }
 .stage:fullscreen video { width: 100%; height: 100%; object-fit: contain; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.next-move { margin-top: 24px; max-width: 620px; }
+.next-move h2 { margin-bottom: 8px; }
+.next-move li { padding: 5px 0; }
+.next-move li strong { margin-left: 16px; font-variant-numeric: tabular-nums; }

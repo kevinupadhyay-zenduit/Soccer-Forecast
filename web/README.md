@@ -1,4 +1,45 @@
-# Replay page: shot chance
+# Replay page: win, next move and shot chance
+
+The integrated page consumes all three independent prediction JSON files.
+Next Move shows the top three joint class/team outcomes in the page and,
+on wide videos, the top-right HUD. `same`/`other` is resolved against the
+team on the matching current event in `events.csv`, not against a team's
+pitch side. All model lookups share the per-half video clock, including
+the original second-half stream's 1.0 s offset.
+
+## Integrated setup (PowerShell)
+
+From the repository root, with the pinned Python dependencies installed:
+
+```powershell
+New-Item -ItemType Directory -Path jobs/demo,web/public -Force
+Copy-Item data/shared/events.csv jobs/demo/events.csv
+python -m models.shot jobs/demo
+python -m models.win jobs/demo
+python -m models.next jobs/demo
+Copy-Item jobs/demo/events.csv web/public/events.csv
+Copy-Item jobs/demo/predictions/shot.json,jobs/demo/predictions/win.json,jobs/demo/predictions/next.json web/public
+cd web
+npm ci
+npm test
+npm run check
+npx vite build
+npm run dev
+```
+
+Supply `half1.mp4` and `half2.mp4` in `web/public/` as below. For an
+authorized streaming walkthrough, server-only environment variables
+`SOCCER_HALF1_URL` and `SOCCER_HALF2_URL` may instead contain HTTP(S) URLs
+to those same original files before `npm run dev`. They are proxied by
+Vite with range requests and are not bundled into the client. Do not
+commit signed URLs or credentials. Keep original stream timestamps; a
+re-encoded file that resets timestamps needs a matching clock offset.
+
+Generate the optional player tracks using the instructions below. Missing
+Next Move data gives a visible warning while win/shot remain available.
+Missing tracks disable player tags; all three model HUDs still work.
+Training-half predictions are explicitly labeled in sample. Percentages
+in the next-move list are the top three of 24, so do not sum to 100%.
 
 Plays one half of match 117092 and shows the shot-chance prediction from the latest event at the current video time, with a player overlay (tags, rings and a minimap). Static files only, no backend.
 

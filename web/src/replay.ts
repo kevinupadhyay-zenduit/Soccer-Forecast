@@ -21,6 +21,41 @@ export interface WinEntry {
   p_b_win: number;
 }
 
+export interface NextEntry {
+  event_id: number;
+  half: number;
+  time_ms: number;
+  in_sample: boolean;
+  probs: Record<string, number>;
+}
+
+export interface EventEntry extends Goal { event_id: number; class: string }
+
+export function eventsFromCsv(text: string): EventEntry[] {
+  const [head, ...lines] = text.trim().split(/\r?\n/);
+  const columns = ["event_id", "half", "time_ms", "class", "team"].map((name) => head.split(",").indexOf(name));
+  if (Math.min(...columns) < 0) throw new Error("not an events.csv");
+  return lines.filter(Boolean).map((line) => {
+    const fields = line.split(",");
+    const [id, half, time, cls, team] = columns;
+    return { event_id: Number(fields[id]), half: Number(fields[half]), time_ms: Number(fields[time]), class: fields[cls], team: fields[team] as Team };
+  });
+}
+
+export function topNext(probs: Record<string, number>, acting: Team) {
+  return Object.entries(probs).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, probability]) => {
+    const [eventClass, relation] = key.split("|");
+    return { eventClass, team: relation === "same" ? acting : acting === "A" ? "B" : "A", probability };
+  });
+}
+
+export function nextAt(predictions: NextEntry[], events: EventEntry[], tMs: number) {
+  const entry = predictions[latestIndex(predictions, tMs)];
+  const event = events[latestIndex(events, tMs)];
+  if (!entry || !event || entry.event_id !== event.event_id || entry.half !== event.half || entry.time_ms !== event.time_ms) return null;
+  return { entry, team: event.team, outcomes: topNext(entry.probs, event.team) };
+}
+
 // One half's entries, in file order (sorted by time). Each half's clock restarts near 0.
 export function forHalf<T extends { half: number }>(entries: T[], half: number): T[] {
   return entries.filter((e) => e.half === half);

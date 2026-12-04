@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { clock, eventMs, forHalf, goalsFromCsv, latestIndex, latestPerTeam, scoreAt, type ShotEntry, type Team } from "./replay.ts";
+import { eventsFromCsv, nextAt, topNext, type NextEntry } from "./replay.ts";
 
 function entry(event_id: number, half: number, time_ms: number, team: Team): ShotEntry {
   return { event_id, half, time_ms, team, in_sample: half === 1, p_shot: event_id / 100, p_goal_estimate: 0 };
@@ -83,4 +84,35 @@ test("scoreAt counts goals so far, and carries the 1st half into the 2nd", () =>
   assert.deepEqual(scoreAt(goals, 1, 3000), { A: 1, B: 0 });
   assert.deepEqual(scoreAt(goals, 2, 0), { A: 1, B: 0 }); // the 2nd half starts with the 1st half's goals
   assert.deepEqual(scoreAt(goals, 2, 500), { A: 1, B: 1 });
+});
+
+test("next moves label same/other relative to the current event's actual team", () => {
+  const p = { "Pass|same": 0.6, "Drive|other": 0.3, "High Pass|same": 0.1 };
+  assert.deepEqual(topNext(p, "B"), [
+    { eventClass: "Pass", team: "B", probability: 0.6 },
+    { eventClass: "Drive", team: "A", probability: 0.3 },
+    { eventClass: "High Pass", team: "B", probability: 0.1 },
+  ]);
+  assert.equal(topNext(p, "A")[0].team, "A");
+});
+
+test("next moves use the same second-half clock and never show a future or mismatched event", () => {
+  const events = eventsFromCsv(CSV);
+  const predictions: NextEntry[] = [
+    { event_id: 3, half: 2, time_ms: 500, in_sample: false, probs: { "Pass|same": 1 } },
+    { event_id: 4, half: 2, time_ms: 900, in_sample: false, probs: { "Drive|other": 1 } },
+  ];
+  const h2 = forHalf(events, 2);
+  assert.equal(nextAt(predictions, h2, eventMs(1.499, 2)), null);
+  assert.equal(nextAt(predictions, h2, eventMs(1.5, 2))?.team, "B");
+  assert.equal(nextAt(predictions, h2, eventMs(1.9, 2))?.entry.event_id, 4);
+  assert.equal(nextAt(predictions.slice(0, 1), h2, 900), null);
+  assert.equal(nextAt(predictions, forHalf(events, 1), 500), null);
+});
+
+test("CSV events preserve the acting team and empty positions, and reject missing event columns", () => {
+  const rows = eventsFromCsv(CSV);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[3], { event_id: 4, half: 2, time_ms: 900, class: "Shot", team: "A" });
+  assert.throws(() => eventsFromCsv("half,time_ms,class,team\n1,0,Pass,A"));
 });
